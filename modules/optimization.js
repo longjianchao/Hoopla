@@ -849,7 +849,7 @@ import asyncio
 optimization_history = []
 params_history = []
 
-async def residual_async(x):
+async def residual_async(x, record=True):
     """Asynchronous residual function: call the JS side to compute the residual vector"""
     try:
         x_list = x.tolist() if hasattr(x, 'tolist') else list(x)
@@ -860,8 +860,9 @@ async def residual_async(x):
         chi2_val = float(np.sum(r**2))
         dof = len(r) - 12
         reduced_chi2 = chi2_val / dof if dof > 0 else chi2_val
-        optimization_history.append(reduced_chi2)
-        params_history.append(x_list.copy())
+        if record:
+            optimization_history.append(reduced_chi2)
+            params_history.append(x_list.copy())
         return r
     except Exception as e:
         print(f"Residual function error: {str(e)}")
@@ -871,15 +872,37 @@ def residual(x):
     """Synchronous wrapper for scipy.optimize.least_squares"""
     return asyncio.run(residual_async(x))
 
+def residual_cost(x):
+    """纯评估（不写入历史），供角度粗扫描使用，避免污染趋势图"""
+    r = asyncio.run(residual_async(x, record=False))
+    return float(np.sum(np.asarray(r)**2))
+
+def pick_best_angle(x0, idx, n_steps=12):
+    """对角度维度（周期 180°）粗扫描，返回 chi2 最小的候选角，用于每轮起点重锚定"""
+    candidates = [k * 180.0 / n_steps for k in range(n_steps)]
+    candidates.append(float(x0[idx]))
+    best_a, best_c = float(x0[idx]), np.inf
+    for a in candidates:
+        xt = np.array(x0, dtype=float)
+        xt[idx] = a
+        c = residual_cost(xt)
+        if c < best_c:
+            best_c, best_a = c, a
+    return best_a
+
 # Parameter bounds (least_squares format: two arrays (lower, upper))
-lower_bounds = [-5, -5, 0.01, 1.0+1e-6, -180.0,   -10, -10, 0.01, 1.0, -180.0,   0.3, 0.001]
-upper_bounds = [ 5,  5, 10,   10,        180.0,    10,  10, 5.0,  10,  180.0,    6.0, 10.0]
+# 方位角以 180° 为周期（184° 与 4° 等价），不设硬边界，避免优化器在 0/180 分界处停滞
+lower_bounds = [-5, -5, 0.01, 1.0+1e-6, float('-inf'), -10, -10, 0.01, 1.0, float('-inf'), 0.3, 0.001]
+upper_bounds = [ 5,  5, 10,   10,        float('inf'),   10,  10, 5.0,  10,  float('inf'),   6.0, 10.0]
 
 def run_optimization():
     # Set the initial parameters and clip them within the valid bounds to avoid "x0 is infeasible" errors
     initial_params = np.array(${JSON.stringify(p0)})
     initial_params = np.clip(initial_params, lower_bounds, upper_bounds)
-    print(f"Initial params (after clipping): {initial_params}")
+    # 每轮优化前对两个方位角粗扫描重锚定，防止角度陷入伪盆底
+    initial_params[4] = pick_best_angle(initial_params, 4)
+    initial_params[9] = pick_best_angle(initial_params, 9)
+    print(f"Initial params (after clipping & angle scan): {initial_params}")
 
     try:
         # ====== Use the least_squares optimizer (Trust Region Reflective algorithm) ======
@@ -912,9 +935,7 @@ def run_optimization():
         print(f"Reduced chi2: {reduced_chi2:.6f}")
         print(f"Function evaluations: {result.nfev}")
 
-        # Ensure the lens and source angles always stay within 0-180
-        result.x[4] = result.x[4] % 180
-        result.x[9] = result.x[9] % 180
+        # 此处不做 % 180 归一化：跨轮保留连续角度，归一化由 JS 侧在最后一轮执行
 
         # Return the result
         return {
@@ -943,6 +964,11 @@ run_optimization()
 			}
 
 			let p1 = result.x;
+			// 中间轮次保留连续角度保证跨轮分支一致；最后一轮归一化回 [0,180) 用于展示与写回
+			if (i === timeout - 1) {
+				p1[4] = ((p1[4] % 180) + 180) % 180;
+				p1[9] = ((p1[9] % 180) + 180) % 180;
+			}
 			chiSquaredValues = chiSquaredValues.concat(result.history);
 			drawChiSquareCurve(chiSquaredValues);
 			// If parameter history exists, draw the parameter trend chart
