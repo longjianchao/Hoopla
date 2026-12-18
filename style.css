@@ -45,13 +45,27 @@ body {
 
 header {
 	text-align: center;
-	padding: 40px 20px;
-	margin-bottom: 30px;
+	padding: 34px 20px 30px;
+	margin-bottom: 24px;
 	position: relative;
-	border-radius: 10px;
-	box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4), 0 0 30px rgba(100, 180, 255, 0.3);
-	border: 1px solid rgba(100, 180, 255, 0.5);
+	border-radius: 16px;
+	/* 半透明渐变底色，与星空背景自然融合 */
+	background: linear-gradient(180deg, rgba(22, 32, 66, 0.55) 0%, rgba(8, 12, 28, 0.3) 100%);
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 50px rgba(100, 180, 255, 0.10);
+	border: 1px solid rgba(100, 180, 255, 0.18);
 	backdrop-filter: blur(10px);
+	overflow: hidden;
+}
+
+/* 顶部渐变发丝线，替代原先标题下方的横线，视觉更轻盈 */
+header::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: linear-gradient(90deg, transparent 5%, rgba(138, 210, 255, 0.65) 35%, rgba(180, 140, 255, 0.65) 65%, transparent 95%);
 }
 
 h1, h2, h3, h4 { font-family: Arial,serif; }
@@ -76,26 +90,41 @@ h1, h2, h3, h4 { font-family: Arial,serif; }
   
   /* Enhance h1 style */
   header h1 {
-    font-size: 48px;
-    margin-bottom: 15px;
-    background: linear-gradient(45deg, #ffffff, #8ad2ff);
+    font-size: 44px;
+    margin: 0;
+    /* 白→蓝→紫的三段渐变，比双色渐变更有层次 */
+    background: linear-gradient(105deg, #eaf6ff 0%, #8ad2ff 50%, #b48cff 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
-    letter-spacing: 1px;
+    /* 加大字距并补偿居中偏移，让标题更大气 */
+    letter-spacing: 10px;
+    text-indent: 10px;
     position: relative;
     display: inline-block;
     font-weight: bold;
+    /* 渐变文字用 drop-shadow 产生柔和光晕（text-shadow 对透明填充无效） */
+    filter: drop-shadow(0 0 16px rgba(138, 210, 255, 0.35));
   }
-  
+
+  /* 标题两侧的渐变饰线，取代原标题下方的横线 */
+  header h1::before,
   header h1::after {
     content: '';
     position: absolute;
-    bottom: -5px;
-    left: 10%;
-    width: 80%;
-    height: 3px;
-    background: linear-gradient(90deg, transparent, rgba(138, 210, 255, 0.8), transparent);
+    top: 50%;
+    width: clamp(40px, 8vw, 110px);
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(138, 210, 255, 0.7));
+  }
+
+  header h1::before {
+    right: calc(100% + 22px);
+  }
+
+  header h1::after {
+    left: calc(100% + 22px);
+    transform: scaleX(-1);
   }
   
   /* Enhance h4 style */
